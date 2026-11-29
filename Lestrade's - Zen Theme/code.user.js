@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's - Zen Theme
 // @namespace    https://lestrades.com/
-// @version      1.46.23
+// @version      1.46.24
 // @description  Rebuilds Lestrade's client layout
 // @match        https://lestrades.com/*
 // @author       Zenny
@@ -4969,7 +4969,7 @@ const enabled = theme === ZEN;
 document.documentElement.classList.toggle(ROOT_CLASS, enabled);
 const promotedLogo = document.querySelector("#top_section #logo [data-lt-promoted-logo=\"true\"]");
 promotedLogo?.toggleAttribute("hidden", !enabled);
-const trigger = document.querySelector(#${CONTROL_ID} > button);
+const trigger = document.querySelector(`#${CONTROL_ID} > button`);
 const menu = document.getElementById("lt-rose-theme-menu");
 if (trigger) {
 trigger.setAttribute("aria-pressed", String(enabled));
@@ -4983,7 +4983,7 @@ option.setAttribute("aria-checked", String(option.dataset.theme === theme));
 
 function closeMenu() {
 const menu = document.getElementById("lt-rose-theme-menu");
-const trigger = document.querySelector(#${CONTROL_ID} > button);
+const trigger = document.querySelector(`#${CONTROL_ID} > button`);
 if (!menu || !trigger) return;
 menu.hidden = true;
 trigger.setAttribute("aria-expanded", "false");
@@ -5840,7 +5840,7 @@ void loadProfileStatistics(recordGrid);
 function serializeNativePmForm(form, submitter) {
 const params = new URLSearchParams();
 const linkedControls = form.id
-? ...document.querySelectorAll('select[form="' + [form.id + '"]')]
+? [...document.querySelectorAll('select[form="' + form.id + '"]')]
 : [];
 [...new Set([...form.elements, ...linkedControls])].forEach((control) => {
 const type = (control.type || "").toLowerCase();
