@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's - Zen Theme
 // @namespace    https://lestrades.com/
-// @version      1.46.25
+// @version      1.46.26
 // @description  Rebuilds Lestrade's client layout
 // @match        https://lestrades.com/*
 // @author       Zenny
@@ -218,7 +218,9 @@ html.${ROOT_CLASS} #lt-rose-search-mode option {
   font-weight: 600;
 }
 
-html.${ROOT_CLASS} #sblt-rose-search-mode {
+html:not(.${ROOT_CLASS}) #lt-rose-search-mode,
+#sblt-rose-search-mode,
+html.${ROOT_CLASS} #sbsearch_type {
   display: none !important;
 }
 
@@ -4024,10 +4026,10 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
   }
 
   html.${ROOT_CLASS} #lt-rose-search-mode {
-    flex: 0 0 58px !important;
-    width: 58px !important;
+    flex: 0 0 68px !important;
+    width: 68px !important;
     height: 34px !important;
-    padding: 0 18px 0 7px !important;
+    padding: 0 4px 0 7px !important;
     font-size: 11px !important;
   }
 
@@ -4055,6 +4057,11 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     gap: 4px !important;
     overflow: visible !important;
     flex-wrap: nowrap !important;
+  }
+
+  html.${ROOT_CLASS}.sop #leftside > .notif,
+  html.${ROOT_CLASS}.sop #leftside > .npm {
+    visibility: visible !important;
   }
 
   html.${ROOT_CLASS} #leftside > .notifs,
@@ -4954,9 +4961,9 @@ window.addEventListener("resize", fixMobileLayoutOverflow, { passive: true });
 function injectStyle(force = false) {
 const existing = document.getElementById(STYLE_ID);
 const style = existing || document.createElement("style");
-if (!force && existing?.dataset.ltVersion === "1.46.23") return;
+if (!force && existing?.dataset.ltVersion === "1.46.26") return;
 style.id = STYLE_ID;
-style.dataset.ltVersion = "1.46.23";
+style.dataset.ltVersion = "1.46.26";
 style.textContent = css;
 const host = document.head || document.documentElement;
 if (host && style.parentNode !== host) host.appendChild(style);
@@ -5122,134 +5129,80 @@ source?.setAttribute("data-lt-promoted-source", "true");
 }
 
 function enhanceSearch() {
-const input = document.getElementById("game_search");
-const typePicker = document.getElementById("search_type");
-if (!input) return false;
+  const input = document.getElementById("game_search");
+  const nativePicker = document.getElementById("search_type");
+  const nativeOptions = nativePicker?.querySelectorAll("option[id], span[id]");
+  if (!input || !nativeOptions?.length) return;
 
-const placeholders = {
-  Game: "Search games, tags…",
-  Loose: "Search loose games…",
-  User: "Search traders…",
-  Bundle: "Search bundles…",
-  Studio: "Search studios…",
-  Junk: "Search junk…",
-  Forum: "Search forum topics…",
-};
-
-const fallbackModes = [
-  ["stg", "Game"],
-  ["stl", "Loose"],
-  ["stm", "User"],
-  ["stb", "Bundle"],
-  ["sts", "Studio"],
-  ["stj", "Junk"],
-  ["stf", "Forum"],
-];
-const options = [...typePicker?.querySelectorAll("span") || []];
-const modeSelect = document.getElementById("lt-rose-search-mode") || document.createElement("select");
-if (!modeSelect.id) {
-  modeSelect.id = "lt-rose-search-mode";
-  modeSelect.name = "lt-search-mode";
-  modeSelect.setAttribute("aria-label", "Search type");
-  input.insertAdjacentElement("beforebegin", modeSelect);
-}
-
-const selectOptions = options.length
-  ? options.map((option) => [option.id || option.textContent.trim(), option.textContent.trim()])
-  : fallbackModes;
-const currentOptions = [...modeSelect.options].map((option) => `${option.value}:${option.textContent}`);
-const nextOptions = selectOptions.map(([value, label]) => `${value}:${label}`);
-if (currentOptions.join("|") !== nextOptions.join("|")) {
-  modeSelect.replaceChildren(...selectOptions.map(([value, label]) => {
-    const item = document.createElement("option");
-    item.value = value;
-    item.textContent = label;
-    return item;
-  }));
-}
-
-if (modeSelect.dataset.ltReady !== "true") {
-  modeSelect.dataset.ltReady = "true";
-  const applySelectedMode = () => {
-    const picker = document.getElementById("search_type");
-    const select = document.getElementById("lt-rose-search-mode");
-    if (!select) return;
-
-    const requestedValue = select.value;
-    const pickerOptions = [...picker?.querySelectorAll("span") || []];
-    const selected = pickerOptions.find((option) => (option.id || option.textContent.trim()) === requestedValue);
-    if (selected && !selected.classList.contains("sel")) selected.click();
-    window.setTimeout(() => {
-      if (selected) {
-        pickerOptions.forEach((option) => option.classList.toggle("sel", option === selected));
-      }
-      updatePlaceholder(requestedValue);
-    }, 0);
+  const placeholders = {
+    stg: "Search games, tags…",
+    stl: "Search loose games…",
+    stm: "Search traders…",
+    stb: "Search bundles…",
+    sts: "Search studios…",
+    stj: "Search junk…",
+    stf: "Search forum topics…",
   };
-  modeSelect.addEventListener("input", applySelectedMode);
-  modeSelect.addEventListener("change", applySelectedMode);
-}
 
-const updatePlaceholder = (preferredValue) => {
-  const currentPicker = document.getElementById("search_type") || typePicker;
-  const currentSelect = document.getElementById("lt-rose-search-mode") || modeSelect;
-  const currentInput = document.getElementById("game_search") || input;
-  const active = currentPicker?.querySelector(".sel");
-  const activeValue = active ? (active.id || active.textContent.trim()) : "";
-  const value = preferredValue || activeValue || currentSelect.value || selectOptions[0]?.[0] || "stg";
-  const mode = [...currentSelect.options].find((option) => option.value === value)?.textContent.trim()
-    || "Game";
-  currentSelect.value = value;
-  currentInput.placeholder = placeholders[mode] || `Search ${mode.toLowerCase()}…`;
-  currentInput.setAttribute("aria-label", currentInput.placeholder);
-};
+  let modeSelect = document.getElementById("lt-rose-search-mode");
+  if (!modeSelect) {
+    modeSelect = document.createElement("select");
+    modeSelect.id = "lt-rose-search-mode";
+    modeSelect.setAttribute("aria-label", "Search type");
+    modeSelect.addEventListener("change", () => {
+      const currentPicker = document.getElementById("search_type");
+      const selectedMode = document.getElementById(modeSelect.value);
+      if (!currentPicker || !selectedMode || !currentPicker.contains(selectedMode)) return;
+      if (selectedMode.classList.contains("sel")) return;
 
-options.forEach((option) => {
-  if (option.dataset.ltSearchReady === "true") return;
-  option.dataset.ltSearchReady = "true";
-  option.setAttribute("role", "tab");
-  option.setAttribute("tabindex", "0");
-  option.addEventListener("click", () => {
-    window.setTimeout(() => {
-      typePicker?.querySelectorAll("span").forEach((item) => item.classList.toggle("sel", item === option));
-      updatePlaceholder(option.id || option.textContent.trim());
-    }, 0);
-  });
-  option.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    option.click();
-  });
-});
+      // Lestrade's uses a select below 800px and listens for mousedown on desktop tabs.
+      if (currentPicker instanceof HTMLSelectElement) {
+        currentPicker.selectedIndex = selectedMode.index;
+        currentPicker.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        selectedMode.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      }
+    });
+    input.insertAdjacentElement("beforebegin", modeSelect);
+  }
 
-if (typePicker) typePicker.dataset.ltReady = "true";
-updatePlaceholder();
-return options.length > 0;
+  if (modeSelect.options.length !== nativeOptions.length
+    || [...nativeOptions].some((option, index) => modeSelect.options[index].value !== option.id)) {
+    modeSelect.replaceChildren(...Array.from(nativeOptions, (option) => (
+      new Option(option.textContent.trim(), option.id)
+    )));
+  }
 
-
+  const active = nativePicker.querySelector(".sel, option:checked") || nativeOptions[0];
+  modeSelect.value = active.id;
+  if (!document.documentElement.classList.contains(ROOT_CLASS)) return;
+  const placeholder = placeholders[active.id] || active.textContent.trim();
+  if (input.placeholder !== placeholder) input.placeholder = placeholder;
+  if (input.getAttribute("aria-label") !== placeholder) input.setAttribute("aria-label", placeholder);
 }
 
 function observeSearch() {
-enhanceSearch();
-const root = document.body || document.documentElement;
-if (!root || typeof MutationObserver === "undefined") return;
+  enhanceSearch();
+  const header = document.getElementById("top_section");
+  if (!header) return;
 
-const observer = new MutationObserver((records) => {
-  const modeButtonMissing = !document.getElementById("lt-rose-search-mode");
-  const searchChanged = records.some((record) => {
-    if (record.type === "attributes") return true;
-    return [...record.addedNodes, ...record.removedNodes].some((node) => {
-      if (node.nodeType !== Node.ELEMENT_NODE) return false;
-      return node.matches?.("#game_search, #search_type, #lt-rose-search-mode")
-        || node.querySelector?.("#game_search, #search_type, #lt-rose-search-mode");
+  const searchControls = "#game_search, #search_type";
+  const observer = new MutationObserver((records) => {
+    const searchChanged = records.some(({ type, target, addedNodes, removedNodes }) => {
+      if (type === "attributes") return target.matches("#game_search, #search_type > *");
+      if (target.closest?.("#search_type")) return true;
+      return [...addedNodes, ...removedNodes].some((node) => (
+        node.matches?.(searchControls) || node.querySelector?.(searchControls)
+      ));
     });
+    if (searchChanged) enhanceSearch();
   });
-  if (modeButtonMissing || searchChanged) enhanceSearch();
-});
-observer.observe(root, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
-window.setTimeout(() => observer.disconnect(), 30000);
-
-
+  observer.observe(header, {
+    attributes: true,
+    attributeFilter: ["class", "placeholder"],
+    childList: true,
+    subtree: true,
+  });
 }
 
 function closeQuickPanels(except) {
