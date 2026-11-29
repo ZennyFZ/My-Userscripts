@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's - Zen Theme
 // @namespace    https://lestrades.com/
-// @version      1.46.22
+// @version      1.46.23
 // @description  Rebuilds Lestrade's client layout
 // @match        https://lestrades.com/*
 // @author       Zenny
@@ -4954,9 +4954,9 @@ window.addEventListener("resize", fixMobileLayoutOverflow, { passive: true });
 function injectStyle(force = false) {
 const existing = document.getElementById(STYLE_ID);
 const style = existing || document.createElement("style");
-if (!force && existing?.dataset.ltVersion === "1.46.22") return;
+if (!force && existing?.dataset.ltVersion === "1.46.23") return;
 style.id = STYLE_ID;
-style.dataset.ltVersion = "1.46.22";
+style.dataset.ltVersion = "1.46.23";
 style.textContent = css;
 const host = document.head || document.documentElement;
 if (host && style.parentNode !== host) host.appendChild(style);
@@ -5170,13 +5170,24 @@ if (currentOptions.join("|") !== nextOptions.join("|")) {
 
 if (modeSelect.dataset.ltReady !== "true") {
   modeSelect.dataset.ltReady = "true";
-  modeSelect.addEventListener("change", () => {
+  const applySelectedMode = () => {
     const picker = document.getElementById("search_type");
-    const selected = [...picker?.querySelectorAll("span") || []]
-      .find((option) => (option.id || option.textContent.trim()) === modeSelect.value);
-    selected?.click();
-    updatePlaceholder();
-  });
+    const select = document.getElementById("lt-rose-search-mode");
+    const searchInput = document.getElementById("game_search");
+    if (!select) return;
+
+    const pickerOptions = [...picker?.querySelectorAll("span") || []];
+    const selected = pickerOptions.find((option) => (option.id || option.textContent.trim()) === select.value);
+    if (selected && !selected.classList.contains("sel")) selected.click();
+
+    const active = picker?.querySelector(".sel") || selected || select.selectedOptions[0];
+    const mode = active?.textContent.trim() || "Game";
+    if (!searchInput) return;
+    searchInput.placeholder = placeholders[mode] || `Search ${mode.toLowerCase()}…`;
+    searchInput.setAttribute("aria-label", searchInput.placeholder);
+  };
+  modeSelect.addEventListener("input", applySelectedMode);
+  modeSelect.addEventListener("change", applySelectedMode);
 }
 
 const updatePlaceholder = () => {
@@ -5497,7 +5508,7 @@ return fetch(url, { credentials: "omit" }).then((response) => {
 function resolveSteamId64(identity) {
 if (/^\d{17}$/.test(identity)) return Promise.resolve(identity);
 
-const url = "<https://steamcommunity.com/id/>" + encodeURIComponent(identity) + "?xml=1";
+const url = "https://steamcommunity.com/id/" + encodeURIComponent(identity) + "?xml=1";
 return requestCrossOriginText(url)
   .then((html) => new DOMParser().parseFromString(html, "text/xml").querySelector("steamID64")?.textContent?.trim() || "")
   .catch(() => "");
