@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's - Zen Theme
 // @namespace    https://lestrades.com/
-// @version      1.46.26
+// @version      1.46.27
 // @description  Rebuilds Lestrade's client layout
 // @match        https://lestrades.com/*
 // @author       Zenny
@@ -4435,6 +4435,106 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     white-space: normal !important;
   }
 
+  /* Offer composer rows contain one label with the item and all its details. */
+  html.${ROOT_CLASS} #main #new-offer {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  html.${ROOT_CLASS} #new-offer > .user-side {
+    display: block !important;
+    float: none !important;
+    width: 100% !important;
+    margin: 0 0 12px !important;
+  }
+
+  html.${ROOT_CLASS} #new-offer .scroller {
+    width: 100% !important;
+    margin-inline: 0 !important;
+  }
+
+  html.${ROOT_CLASS} #new-offer .offer-user > span {
+    margin-inline-start: 8px;
+    font-size: 0.8em;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer table.gametable {
+    display: table !important;
+    table-layout: fixed;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable > tbody {
+    display: table-row-group !important;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable > tbody > tr {
+    display: table-row !important;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable > tbody > tr > td {
+    display: table-cell !important;
+    width: 100% !important;
+    padding: 0 !important;
+    border-bottom: 1px solid var(--lt-rose-line-soft) !important;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable > tbody > tr > td > label {
+    position: relative;
+    display: block !important;
+    width: 100% !important;
+    min-height: 44px;
+    padding: 9px 8px;
+    line-height: 1.45;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label:has(> img.chooseme) {
+    min-height: 68px;
+    padding-inline-start: 88px;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label > img.chooseme {
+    position: absolute;
+    top: 10px;
+    left: 8px;
+    width: 72px !important;
+    height: 32px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label > img.chooseme ~ input[type="checkbox"] {
+    position: absolute;
+    top: 43px;
+    left: 36px;
+    width: 18px;
+    height: 18px;
+    margin: 0 !important;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label > .cusnote {
+    display: block;
+    margin-inline-start: 0;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label > table {
+    width: auto !important;
+    max-width: 100%;
+    margin: 4px 0 0 !important;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label > table td {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  html.${ROOT_CLASS} #main #new-offer .gametable label > table td:is(.rating, .hw, :has(> .cards)) {
+    white-space: nowrap !important;
+  }
+
   /* Clean up cluttered filter/action bars on Wishlist, Tradables, Library, Blacklist */
   html.${ROOT_CLASS} #main label {
     display: inline-flex;
@@ -4961,9 +5061,9 @@ window.addEventListener("resize", fixMobileLayoutOverflow, { passive: true });
 function injectStyle(force = false) {
 const existing = document.getElementById(STYLE_ID);
 const style = existing || document.createElement("style");
-if (!force && existing?.dataset.ltVersion === "1.46.26") return;
+if (!force && existing?.dataset.ltVersion === "1.46.27") return;
 style.id = STYLE_ID;
-style.dataset.ltVersion = "1.46.26";
+style.dataset.ltVersion = "1.46.27";
 style.textContent = css;
 const host = document.head || document.documentElement;
 if (host && style.parentNode !== host) host.appendChild(style);
