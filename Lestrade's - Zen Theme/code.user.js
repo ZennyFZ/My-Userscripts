@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's - Zen Theme
 // @namespace    https://lestrades.com/
-// @version      1.46.24
+// @version      1.46.25
 // @description  Rebuilds Lestrade's client layout
 // @match        https://lestrades.com/*
 // @author       Zenny
@@ -5173,31 +5173,35 @@ if (modeSelect.dataset.ltReady !== "true") {
   const applySelectedMode = () => {
     const picker = document.getElementById("search_type");
     const select = document.getElementById("lt-rose-search-mode");
-    const searchInput = document.getElementById("game_search");
     if (!select) return;
 
+    const requestedValue = select.value;
     const pickerOptions = [...picker?.querySelectorAll("span") || []];
-    const selected = pickerOptions.find((option) => (option.id || option.textContent.trim()) === select.value);
+    const selected = pickerOptions.find((option) => (option.id || option.textContent.trim()) === requestedValue);
     if (selected && !selected.classList.contains("sel")) selected.click();
-
-    const active = picker?.querySelector(".sel") || selected || select.selectedOptions[0];
-    const mode = active?.textContent.trim() || "Game";
-    if (!searchInput) return;
-    searchInput.placeholder = placeholders[mode] || `Search ${mode.toLowerCase()}…`;
-    searchInput.setAttribute("aria-label", searchInput.placeholder);
+    window.setTimeout(() => {
+      if (selected) {
+        pickerOptions.forEach((option) => option.classList.toggle("sel", option === selected));
+      }
+      updatePlaceholder(requestedValue);
+    }, 0);
   };
   modeSelect.addEventListener("input", applySelectedMode);
   modeSelect.addEventListener("change", applySelectedMode);
 }
 
-const updatePlaceholder = () => {
-  const active = typePicker?.querySelector(".sel") || options[0];
-  const mode = active?.textContent.trim() || modeSelect.selectedOptions[0]?.textContent.trim() || "Game";
-  input.placeholder = placeholders[mode] || `Search ${mode.toLowerCase()}…`;
-  input.setAttribute("aria-label", input.placeholder);
-  if (active && modeSelect.value !== (active.id || active.textContent.trim())) {
-    modeSelect.value = active.id || active.textContent.trim();
-  }
+const updatePlaceholder = (preferredValue) => {
+  const currentPicker = document.getElementById("search_type") || typePicker;
+  const currentSelect = document.getElementById("lt-rose-search-mode") || modeSelect;
+  const currentInput = document.getElementById("game_search") || input;
+  const active = currentPicker?.querySelector(".sel");
+  const activeValue = active ? (active.id || active.textContent.trim()) : "";
+  const value = preferredValue || activeValue || currentSelect.value || selectOptions[0]?.[0] || "stg";
+  const mode = [...currentSelect.options].find((option) => option.value === value)?.textContent.trim()
+    || "Game";
+  currentSelect.value = value;
+  currentInput.placeholder = placeholders[mode] || `Search ${mode.toLowerCase()}…`;
+  currentInput.setAttribute("aria-label", currentInput.placeholder);
 };
 
 options.forEach((option) => {
@@ -5206,10 +5210,11 @@ options.forEach((option) => {
   option.setAttribute("role", "tab");
   option.setAttribute("tabindex", "0");
   option.addEventListener("click", () => {
-    typePicker?.querySelectorAll("span").forEach((item) => item.classList.remove("sel"));
-    option.classList.add("sel");
-    updatePlaceholder();
-  }, true);
+    window.setTimeout(() => {
+      typePicker?.querySelectorAll("span").forEach((item) => item.classList.toggle("sel", item === option));
+      updatePlaceholder(option.id || option.textContent.trim());
+    }, 0);
+  });
   option.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
