@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's Prices Experiment
 // @namespace    https://lestrades.com
-// @version      1.15
+// @version      1.17
 // @description  Integrates GG.Deals prices on Lestrades.com with caching, rate limiting, one-click price lookups, and AdGuard Worker Tab support.
 // @match        https://lestrades.com/*
 // @match        https://gg.deals/*
@@ -1314,20 +1314,54 @@
     );
   }
 
-  async function getPricesFromChunk(url, drm, csrf) {
+  async function getPricesFromChunk(
+    url,
+    drm,
+    csrf,
+    includeUnmarkedSteamOffers = false,
+  ) {
     const doc = await GM_fetch_html({
       method: "POST",
       url: `https://gg.deals${url}`,
       data: `gg_csrf=${csrf}`,
     });
-    return doc.querySelectorAll(
-      `.similar-deals-container:has(svg.svg-drm-${drm}) :is(.price-inner, .price-text, .price)`,
+    const offerSelector =
+      includeUnmarkedSteamOffers && drm.toLowerCase() === "steam"
+        ? ".similar-deals-container :is(.price-inner, .price-text, .price)"
+        : `.similar-deals-container:has(svg.svg-drm-${drm}) :is(.price-inner, .price-text, .price)`;
+    return doc.querySelectorAll(offerSelector);
+  }
+
+  function isSteamKeyshopOffer(priceElement) {
+    const offer = priceElement.closest(".similar-deals-container");
+    const drmIcons = Array.from(
+      offer?.querySelectorAll?.('svg[class*="svg-drm-"]') || [],
+    );
+    const drmClasses = drmIcons.flatMap((icon) => {
+      const classNames = String(icon.getAttribute?.("class") || "");
+      return classNames.match(/\bsvg-drm-[\w-]+\b/g) || [];
+    });
+
+    if (drmClasses.includes("svg-drm-steam")) return true;
+
+    const hasDifferentKnownDrm = drmClasses.some(
+      (className) =>
+        !/(?:unknown|other|none|missing|question|not.?available)/i.test(className),
+    );
+    if (hasDifferentKnownDrm) return false;
+
+    // Some keyshops omit the DRM icon even when the listing title identifies a Steam key.
+    const offerText = offer?.textContent || "";
+    return (
+      /\bsteam\b/i.test(offerText) &&
+      /\b(?:key|altergift)\b/i.test(offerText)
     );
   }
 
   // Get currency + selected price for the requested DRM; Steam keys outrank Altergift offers.
   async function getPricesFromDOM(doc, drm, txt) {
     drm = drm || "steam";
+    const isSteam = drm.toLowerCase() === "steam";
     const currency = txt.match('"priceCurrency":"([^"]+)"');
     if (!currency) return PRICE_NOLD; // Likely no prices available!
     let csrf = doc
@@ -1338,8 +1372,11 @@
       `#official-stores .similar-deals-container:has(svg.svg-drm-${drm}) :is(.price-inner, .price-text, .price)`,
     );
     let p2 = doc.querySelectorAll(
-      `#keyshops .similar-deals-container:has(svg.svg-drm-${drm}) :is(.price-inner, .price-text, .price)`,
+      isSteam
+        ? "#keyshops .similar-deals-container :is(.price-inner, .price-text, .price)"
+        : `#keyshops .similar-deals-container:has(svg.svg-drm-${drm}) :is(.price-inner, .price-text, .price)`,
     );
+    if (isSteam) p2 = Array.from(p2).filter(isSteamKeyshopOffer);
     try {
       if (
         !p1.length &&
@@ -1355,8 +1392,10 @@
         (purl = doc
           .querySelector("#keyshops button.btn-show-more")
           ?.getAttribute("data-url"))
-      )
-        p2 = await getPricesFromChunk(purl, drm, csrf);
+      ) {
+        p2 = await getPricesFromChunk(purl, drm, csrf, isSteam);
+        if (isSteam) p2 = Array.from(p2).filter(isSteamKeyshopOffer);
+      }
     } catch (e) {
       console.log(e.error, purl);
     }
@@ -1364,7 +1403,7 @@
     const keyshopPrices = Array.from(p2);
     let candidatePrices = officialPrices.concat(keyshopPrices);
 
-    if (drm.toLowerCase() === "steam") {
+    if (isSteam) {
       // GG.Deals Steam keyshops expose only Key or Altergift offers.
       const steamKeyPrices = keyshopPrices.filter((el) => {
         const offer = el.closest(".similar-deals-container");
