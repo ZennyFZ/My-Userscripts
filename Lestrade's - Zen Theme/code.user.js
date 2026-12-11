@@ -7246,17 +7246,35 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     if (!currentProfilePath) return [];
 
     const keyPattern =
-      /(?:^|[^A-Z0-9])[A-Z0-9]{5}\s*-\s*[A-Z0-9]{5}\s*-\s*[A-Z0-9]{5}(?:$|[^A-Z0-9])/i;
+      /(?:^|[^A-Z0-9])[A-Z0-9]{4,6}(?:\s*-\s*[A-Z0-9]{4,6}){2}(?:$|[^A-Z0-9])/i;
     return Array.from(rows || []).filter((row) => {
       const authorPath = Array.from(row?.getElementsByTagName?.("a") || [])
         .map((link) => getLestradesProfilePath(link.href, origin))
         .find(Boolean);
+      const keySearchText = [
+        row?.textContent,
+        row?.innerText,
+        ...Array.from(row?.querySelectorAll?.("input, textarea") || []).map(
+          (control) => control.value || control.getAttribute?.("value"),
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n")
+        .normalize("NFKC")
+        .replace(/[\u2010-\u2015\u2212]/g, "-")
+        .replace(/[\u200B-\u200D\uFEFF]/g, "");
       return Boolean(
         authorPath &&
           authorPath !== currentProfilePath &&
-          keyPattern.test(row.textContent || ""),
+          keyPattern.test(keySearchText),
       );
     });
+  }
+
+  function formatOfferCommentClipboardText(commentContent, ownerProfileHref) {
+    return [...commentContent.filter(Boolean), ownerProfileHref]
+      .filter(Boolean)
+      .join("\n\n");
   }
 
   async function revealOfferKeysSequentially(
@@ -7399,10 +7417,10 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
       const commentContent = matchingComments
         .map(getCommentContent)
         .filter(Boolean);
-      const clipboardText = [
-        ...commentContent,
-        `Offer owner profile: ${ownerLink.href}`,
-      ].join("\n\n");
+      const clipboardText = formatOfferCommentClipboardText(
+        commentContent,
+        ownerLink.href,
+      );
 
       try {
         await writeClipboard(clipboardText);
@@ -8416,6 +8434,7 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
       getRecentTopicId,
       isPrintPage,
       filterKeyCommentsFromOtherTrader,
+      formatOfferCommentClipboardText,
       revealOfferKeysSequentially,
       setupTradingDataCountryBadges,
       setupQuickWishlist,

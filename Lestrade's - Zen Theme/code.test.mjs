@@ -704,6 +704,55 @@ test("copies keyed comments from other traders and excludes my comments", () => 
   )), []);
 });
 
+test("copies all four visible key formats from the offer screenshot", () => {
+  const api = assertAddonApi(loadAddonApi());
+  const row = (authorHref, textContent) => ({
+    textContent,
+    getElementsByTagName(tagName) {
+      return tagName === "a" ? [{ href: authorHref }] : [];
+    },
+  });
+  const comments = [
+    row(
+      "https://lestrades.com/@HACKED/",
+      "Shared Screen Time: Family Game Night WBBWXX-B5HPW-7EBRQ Redeem",
+    ),
+    row(
+      "https://lestrades.com/@HACKED/",
+      "TRANSFORMERS: BATTLEGROUNDS RCNET\u2011YXMK9\u2011AAYYC Redeem",
+    ),
+    row(
+      "https://lestrades.com/@HACKED/",
+      "Steelrising EILH7-5JP2N-E7L0B Redeem",
+    ),
+    row(
+      "https://lestrades.com/@HACKED/",
+      "One Finger Death Punch 5YJ2W-5B38R-N72NA Redeem",
+    ),
+  ];
+
+  assert.deepEqual(
+    Array.from(api.filterKeyCommentsFromOtherTrader(
+      comments,
+      "https://lestrades.com/@Zenny/",
+      "https://lestrades.com",
+    )),
+    comments,
+  );
+});
+
+test("adds only the plain offer owner URL to copied comments", () => {
+  const api = assertAddonApi(loadAddonApi());
+
+  assert.equal(
+    api.formatOfferCommentClipboardText(
+      ["Steelrising\nEILH7-5JP2N-E7L0B", "One Finger Death Punch\n5YJ2W-5B38R-N72NA"],
+      "https://lestrades.com/@nwinch/",
+    ),
+    "Steelrising\nEILH7-5JP2N-E7L0B\n\nOne Finger Death Punch\n5YJ2W-5B38R-N72NA\n\nhttps://lestrades.com/@nwinch/",
+  );
+});
+
 test("does not start automatic PM conversation polling", () => {
   assert.doesNotMatch(scriptSource, /function startPmLivePolling/);
   assert.doesNotMatch(scriptSource, /startPmLivePolling\(threadPane, replyHref\)/);
