@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Lestrade's Quick Wishlist
 // @namespace    https://lestrades.com/
-// @version      1.0.0
-// @description  Add games from another user's wishlist to your wishlist and set the quantity to unlimited.
+// @version      1.1.0
+// @description  Add games from another user's wishlist to your wishlist or tradables.
 // @author       Zenny
 // @match        https://lestrades.com/@*/wishlist/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=lestrades.com
@@ -13,14 +13,16 @@
 (() => {
   'use strict';
 
-  const BUTTON_CLASS = 'lt-quick-wishlist';
+  const WISHLIST_BUTTON_CLASS = 'lt-quick-wishlist';
+  const TRADABLE_BUTTON_CLASS = 'lt-quick-tradable';
   const GAME_LINK_SELECTOR = 'tr.img a[href^="/game/"]';
   const GAME_PATH_PATTERN = /^\/game\/(\d+)\/$/;
   const WISHLIST_EDIT_PATTERN = /^\/wishlist\/edit\/(\d+)\/?$/;
 
   const style = document.createElement('style');
   style.textContent = `
-    .${BUTTON_CLASS} {
+    .${WISHLIST_BUTTON_CLASS},
+    .${TRADABLE_BUTTON_CLASS} {
       margin-left: 6px;
       padding: 2px 6px 3px;
       border: 0;
@@ -33,26 +35,38 @@
       transition: background-color 140ms ease, color 140ms ease;
     }
 
-    .${BUTTON_CLASS}:hover:not(:disabled) {
+    .${WISHLIST_BUTTON_CLASS}:hover:not(:disabled) {
       background: #555d70;
     }
 
-    .${BUTTON_CLASS}:focus-visible {
+    .${TRADABLE_BUTTON_CLASS} {
+      background: #385c50;
+    }
+
+    .${TRADABLE_BUTTON_CLASS}:hover:not(:disabled) {
+      background: #4c7868;
+    }
+
+    .${WISHLIST_BUTTON_CLASS}:focus-visible,
+    .${TRADABLE_BUTTON_CLASS}:focus-visible {
       outline: 2px solid #abc7f2;
       outline-offset: 2px;
     }
 
-    .${BUTTON_CLASS}:disabled {
+    .${WISHLIST_BUTTON_CLASS}:disabled,
+    .${TRADABLE_BUTTON_CLASS}:disabled {
       cursor: default;
       opacity: 0.72;
     }
 
-    .${BUTTON_CLASS}[data-state="done"] {
+    .${WISHLIST_BUTTON_CLASS}[data-state="done"],
+    .${TRADABLE_BUTTON_CLASS}[data-state="done"] {
       background: #4d672f;
       opacity: 1;
     }
 
-    .${BUTTON_CLASS}[data-state="error"] {
+    .${WISHLIST_BUTTON_CLASS}[data-state="error"],
+    .${TRADABLE_BUTTON_CLASS}[data-state="error"] {
       background: #7b4141;
       opacity: 1;
     }
@@ -77,14 +91,48 @@
     return parseHtml(await response.text());
   }
 
-  function findAddForm(gameDocument) {
+  function findAddForm(gameDocument, listName) {
     return [...gameDocument.querySelectorAll('form.addrem')].find((form) => {
       const action = new URL(form.getAttribute('action') || '', location.origin);
       return action.origin === location.origin
         && action.pathname === '/edit/'
         && form.querySelector('input[name="act"][value="add"]')
-        && form.querySelector('input[name="list"][value="wishlist"]');
+        && form.querySelector('input[name="list"][value="' + listName + '"]');
     });
+  }
+
+  function createAddBody(addForm) {
+    const body = new URLSearchParams();
+    for (const input of addForm.querySelectorAll('input[name]')) {
+      if ((input.type === 'checkbox' || input.type === 'radio') && !input.checked) continue;
+      body.append(input.name, input.value);
+    }
+    if (!body.has('disa')) body.set('disa', '');
+    return body;
+  }
+
+  async function submitAddForm(addForm, listName) {
+    const addUrl = new URL(addForm.getAttribute('action'), location.origin);
+    if (addUrl.origin !== location.origin) {
+      throw new Error('Refused an unexpected off-site ' + listName + ' form.');
+    }
+
+    const response = await fetch(addUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      redirect: 'follow',
+      headers: {
+        Accept: 'text/html',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      },
+      body: createAddBody(addForm),
+    });
+
+    if (!response.ok) {
+      throw new Error('LesTrades rejected the ' + listName + ' request (HTTP ' + response.status + ').');
+    }
+
+    return response;
   }
 
   function findWishlistItemId(gameDocument) {
@@ -104,37 +152,12 @@
       return setUnlimited(existingItemId);
     }
 
-    const addForm = findAddForm(initialDocument);
+    const addForm = findAddForm(initialDocument, 'wishlist');
     if (!addForm) {
       throw new Error('The add-to-wishlist form was not found. Try refreshing the page.');
     }
 
-    const body = new URLSearchParams();
-    for (const input of addForm.querySelectorAll('input[name]')) {
-      if ((input.type === 'checkbox' || input.type === 'radio') && !input.checked) continue;
-      body.append(input.name, input.value);
-    }
-    if (!body.has('disa')) body.set('disa', '');
-
-    const addUrl = new URL(addForm.getAttribute('action'), location.origin);
-    if (addUrl.origin !== location.origin) {
-      throw new Error('Refused an unexpected off-site wishlist form.');
-    }
-
-    const addResponse = await fetch(addUrl, {
-      method: 'POST',
-      credentials: 'same-origin',
-      redirect: 'follow',
-      headers: {
-        Accept: 'text/html',
-        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-      },
-      body,
-    });
-
-    if (!addResponse.ok) {
-      throw new Error(`LesTrades rejected the wishlist request (HTTP ${addResponse.status}).`);
-    }
+    const addResponse = await submitAddForm(addForm, 'wishlist');
 
     let resultDocument = parseHtml(await addResponse.text());
     let wishlistItemId = findWishlistItemId(resultDocument);
@@ -150,6 +173,16 @@
     }
 
     return setUnlimited(wishlistItemId);
+  }
+
+  async function addToTradables(gameId) {
+    const gameDocument = await fetchGameDocument(gameId);
+    const addForm = findAddForm(gameDocument, 'tradables');
+    if (!addForm) {
+      throw new Error('The add-to-tradables form was not found. Try refreshing the page.');
+    }
+
+    await submitAddForm(addForm, 'tradables');
   }
 
   async function setUnlimited(wishlistItemId) {
@@ -169,28 +202,28 @@
     return wishlistItemId;
   }
 
-  function markRowWishlisted(gameLink, button) {
-    if (!gameLink.parentElement.querySelector(':scope > .twl')) {
+  function markRowWithListMarker(gameLink, button, markerClass, markerText, markerTitle, addedText, addedTitle) {
+    if (!gameLink.parentElement.querySelector(':scope > .' + markerClass)) {
       const marker = document.createElement('span');
-      marker.className = 'twl';
-      marker.textContent = '★';
-      marker.title = 'In my wishlist';
+      marker.className = markerClass;
+      marker.textContent = markerText;
+      marker.title = markerTitle;
       gameLink.before(marker, document.createTextNode('\u00a0'));
     }
 
     button.dataset.state = 'done';
-    button.textContent = 'Added ∞';
-    button.title = 'Added to your wishlist with unlimited quantity';
+    button.textContent = addedText;
+    button.title = addedTitle;
     button.disabled = true;
   }
 
-  function createButton(gameLink, gameId) {
+  function createActionButton(gameLink, gameId, config) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = BUTTON_CLASS;
-    button.textContent = '+ Wishlist';
-    button.title = 'Add to my wishlist with unlimited quantity';
-    button.setAttribute('aria-label', `Add ${gameLink.textContent.trim()} to my wishlist with unlimited quantity`);
+    button.className = config.buttonClass;
+    button.textContent = config.buttonText;
+    button.title = config.title;
+    button.setAttribute('aria-label', config.ariaLabel(gameLink.textContent.trim()));
 
     // Rows are wrapped in labels; prevent a button press from activating the row.
     button.addEventListener('mousedown', (event) => event.stopPropagation());
@@ -200,34 +233,88 @@
 
       button.disabled = true;
       button.dataset.state = 'loading';
-      button.textContent = 'Adding…';
+      button.textContent = config.loadingText;
 
       try {
-        await addToWishlist(gameId);
-        markRowWishlisted(gameLink, button);
+        await config.add(gameId);
+        config.mark(gameLink, button);
       } catch (error) {
-        console.error('[LesTrades Quick Wishlist]', error);
+        console.error('[LesTrades Quick ' + config.logName + ']', error);
         button.disabled = false;
         button.dataset.state = 'error';
         button.textContent = 'Retry';
-        button.title = error instanceof Error ? error.message : 'Wishlist request failed.';
+        button.title = error instanceof Error ? error.message : config.errorMessage;
       }
     });
 
     return button;
   }
 
+  function createWishlistButton(gameLink, gameId) {
+    return createActionButton(gameLink, gameId, {
+      buttonClass: WISHLIST_BUTTON_CLASS,
+      buttonText: '+ Wishlist',
+      loadingText: 'Adding…',
+      title: 'Add to my wishlist with unlimited quantity',
+      ariaLabel: (gameName) => 'Add ' + gameName + ' to my wishlist with unlimited quantity',
+      add: addToWishlist,
+      mark: (link, button) => markRowWithListMarker(
+        link,
+        button,
+        'twl',
+        '★',
+        'In my wishlist',
+        'Added ∞',
+        'Added to your wishlist with unlimited quantity',
+      ),
+      logName: 'Wishlist',
+      errorMessage: 'Wishlist request failed.',
+    });
+  }
+
+  function createTradableButton(gameLink, gameId) {
+    return createActionButton(gameLink, gameId, {
+      buttonClass: TRADABLE_BUTTON_CLASS,
+      buttonText: '+ Tradable',
+      loadingText: 'Adding…',
+      title: 'Add to my tradables',
+      ariaLabel: (gameName) => 'Add ' + gameName + ' to my tradables',
+      add: addToTradables,
+      mark: (link, button) => markRowWithListMarker(
+        link,
+        button,
+        'ttd',
+        '⇄',
+        'In my tradables',
+        'Added ⇄',
+        'Added to your tradables',
+      ),
+      logName: 'Tradables',
+      errorMessage: 'Tradables request failed.',
+    });
+  }
+
   function addButtons() {
     for (const gameLink of document.querySelectorAll(GAME_LINK_SELECTOR)) {
-      if (gameLink.dataset.quickWishlistProcessed === 'true') continue;
-      gameLink.dataset.quickWishlistProcessed = 'true';
+      if (gameLink.dataset.quickActionsProcessed === 'true') continue;
+      gameLink.dataset.quickActionsProcessed = 'true';
 
       const match = gameLink.getAttribute('href')?.match(GAME_PATH_PATTERN);
       const gameRow = gameLink.closest('tr');
       const isAlreadyWishlisted = Boolean(gameLink.parentElement.querySelector(':scope > .twl'));
+      const isAlreadyTradable = Boolean(gameLink.parentElement.querySelector(':scope > .ttd'));
 
-      if (!match || !gameRow || isAlreadyWishlisted) continue;
-      gameLink.after(createButton(gameLink, match[1]));
+      if (!match || !gameRow) continue;
+
+      let lastButton = gameLink;
+      if (!isAlreadyWishlisted) {
+        const wishlistButton = createWishlistButton(gameLink, match[1]);
+        lastButton.after(wishlistButton);
+        lastButton = wishlistButton;
+      }
+      if (!isAlreadyTradable) {
+        lastButton.after(createTradableButton(gameLink, match[1]));
+      }
     }
   }
 
