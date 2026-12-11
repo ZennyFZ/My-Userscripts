@@ -652,6 +652,29 @@ test("keeps the Zen Theme install identity and synchronized release version", ()
   assert.match(scriptSource, /style\.dataset\.ltVersion = "1\.50\.1"/);
 });
 
+test("reveals offer keys sequentially with a delay between requests", async () => {
+  const api = assertAddonApi(loadAddonApi());
+  const events = [];
+  const revealControls = [1, 2, 3].map((number) => ({
+    click() {
+      events.push(`click:${number}`);
+    },
+  }));
+
+  await api.revealOfferKeysSequentially(revealControls, (delayMs) => {
+    events.push(`wait:${delayMs}`);
+    return Promise.resolve();
+  });
+
+  assert.deepEqual(events, [
+    "click:1",
+    "wait:500",
+    "click:2",
+    "wait:500",
+    "click:3",
+  ]);
+});
+
 test("copies keyed comments from other traders and excludes my comments", () => {
   const api = assertAddonApi(loadAddonApi());
   const row = (authorHref, textContent) => ({

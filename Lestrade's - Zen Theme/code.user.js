@@ -23,6 +23,7 @@
   const STYLE_ID = "lt-rose-milk-style";
   const CONTROL_ID = "lt-rose-theme-control";
   const OFFER_KEY_TOOLS_ID = "lt-offer-key-tools";
+  const OFFER_KEY_REVEAL_DELAY_MS = 500;
   const STORAGE_KEY = "lestrades-client-theme";
   const RAIL_DECOR_STORAGE_KEY = "lestrades-client-rail-decor";
   const RAIL_DECOR_MAX_BYTES = 2 * 1024 * 1024;
@@ -7258,6 +7259,17 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     });
   }
 
+  async function revealOfferKeysSequentially(
+    revealControls,
+    wait = (delayMs) => new Promise((resolve) => window.setTimeout(resolve, delayMs)),
+  ) {
+    for (let index = 0; index < revealControls.length; index += 1) {
+      if (index > 0) await wait(OFFER_KEY_REVEAL_DELAY_MS);
+      revealControls[index].click();
+    }
+    return revealControls.length;
+  }
+
   function enhanceOfferComments() {
     if (!location.pathname.startsWith("/offer/")) return;
 
@@ -7328,7 +7340,10 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     const revealButton = document.createElement("button");
     revealButton.type = "button";
     revealButton.textContent = "Reveal all key";
-    revealButton.addEventListener("click", () => {
+    let revealInProgress = false;
+    revealButton.addEventListener("click", async () => {
+      if (revealInProgress) return;
+
       const revealControls = Array.from(
         commentsTable.getElementsByTagName("button"),
       ).filter((button) => /\breveal key\b/i.test(button.textContent));
@@ -7338,8 +7353,18 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
         return;
       }
 
-      revealControls.forEach((button) => button.click());
-      status.textContent = `Activated ${revealControls.length} reveal controls.`;
+      revealInProgress = true;
+      revealButton.disabled = true;
+      status.textContent = `Revealing ${revealControls.length} keys...`;
+      try {
+        const activatedCount = await revealOfferKeysSequentially(revealControls);
+        status.textContent = `Activated ${activatedCount} reveal controls.`;
+      } catch {
+        status.textContent = "Could not finish revealing keys. Try again.";
+      } finally {
+        revealInProgress = false;
+        revealButton.disabled = false;
+      }
     });
 
     const copyButton = document.createElement("button");
@@ -8391,6 +8416,7 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
       getRecentTopicId,
       isPrintPage,
       filterKeyCommentsFromOtherTrader,
+      revealOfferKeysSequentially,
       setupTradingDataCountryBadges,
       setupQuickWishlist,
       setupLestradesAddons,
