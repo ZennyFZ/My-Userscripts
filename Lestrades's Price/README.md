@@ -1,9 +1,33 @@
 # Lestrade's Prices Helper Script
 Enhances Lestrade's by fetching grey market value data from GG.Deals and other sources.
 
-## Requirements
+## Versions
 
-This script is intentionally compatible with **Tampermonkey** and
+This repository contains two userscripts. Choose one version and disable the
+other, since both scan and update game prices on Lestrades.
+
+### Magical API version
+
+Install [`code.magical.user.js`](code.magical.user.js)
+in Tampermonkey or Violentmonkey. This version requests prices from the
+Magical API at
+`https://magical.zenny.moe/api/v1/prices/{steamAppId}?region=us` and displays
+them on Lestrades. It does not need GG.Deals login, cookie permissions, or a
+worker tab.
+
+It may not handle every single case yet. However, it can solve some tricky Altergift and mixed-DRM issues, unlike the GG.deals API, which just grabs the lowest price without checking if it's actually for a Steam key
+
+believe in magical core!! it will try to learn more cases magically (●'◡'●)
+
+### Original GG.Deals version
+
+`Lestrades-Prices.user.js` is the original version. It obtains the
+`cf_clearance` cookie from GG.Deals and uses it for price requests. Follow the
+setup below only if you choose this version.
+
+#### Setup
+
+The original script is intended for **Tampermonkey** and
 **Violentmonkey**. It does not use Tampermonkey's `cookiePartition` attribute.
 Instead, it temporarily stores the `cf_clearance` value in the userscript
 manager's storage and adds that value to later GG.Deals requests.
@@ -12,9 +36,8 @@ The script may still contain hidden bugs. Other userscript managers may use
 different cookie and request APIs so read their documentation and update the
 code logic.
 
-### First-time setup
-
-1. Install the userscript manager and install this script.
+1. Install Tampermonkey or Violentmonkey in your browser, then install
+   `Lestrades-Prices.user.js` from this repository.
 2. Enable HTTP-only cookie access using the manager-specific instructions
    below.
 3. Open `https://gg.deals` in the same browser profile.
@@ -35,17 +58,17 @@ code logic.
 3. Open **Installed Scripts → Lestrades-Prices → Settings**.
 4. Enable **Allow GM_cookie to access HTTP-only cookies** and save.
 
-## Android
+#### Android
 
 You can use **Firefox/Microsoft Edge + Tampermonkey/Violentmonkey** or **Anything that supports Tampermonkey/Violentmonkey**
 
-## iOS
+#### iOS
 
 No solution at the moment
 
 [Safari Issue](https://github.com/Tampermonkey/tampermonkey/issues/2252)
 
-## Logic
+#### How the original version works
 
 1. When you visit `gg.deals`, the script looks for the `cf_clearance` cookie.
 2. If the cookie is found, its value is temporarily stored in the userscript
@@ -56,7 +79,7 @@ No solution at the moment
 The script itself does not have enough permission to read `HttpOnly` cookies.
 That permission must be enabled in the userscript manager's settings.
 
-## Compatibility and limitations
+#### Original version compatibility and limitations
 
 Browser cookie behavior is not identical across browsers. In particular,
 Firefox and Chrome can handle cookies differently so compatibility with every
@@ -67,7 +90,7 @@ The original tested combinations are:
 - Chrome: Tampermonkey and Violentmonkey
 - Firefox: Tampermonkey and Violentmonkey
 
-## Key Features
+#### Original version features
 
 1. **Price Fetching**
    - Fetches prices for games and items listed on Lestrades.com; just use the Soft Load button in the Tampermonkey menu.
