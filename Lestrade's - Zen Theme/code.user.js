@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lestrade's - Zen Theme
 // @namespace    https://lestrades.com/
-// @version      1.50.1
+// @version      1.50.2
 // @description  Rebuilds Lestrade's client layout
 // @match        https://lestrades.com/*
 // @updateURL    https://raw.githubusercontent.com/ZennyFZ/My-Userscripts/main/Lestrade%27s%20-%20Zen%20Theme/code.user.js
@@ -5182,9 +5182,9 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
   function injectStyle(force = false) {
     const existing = document.getElementById(STYLE_ID);
     const style = existing || document.createElement("style");
-    if (!force && existing?.dataset.ltVersion === "1.50.1") return;
+    if (!force && existing?.dataset.ltVersion === "1.50.2") return;
     style.id = STYLE_ID;
-    style.dataset.ltVersion = "1.50.1";
+    style.dataset.ltVersion = "1.50.2";
     style.textContent = css;
     const host = document.head || document.documentElement;
     if (host && style.parentNode !== host) host.appendChild(style);
@@ -7990,6 +7990,12 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
         box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
         color: var(--lt-rose-text, #1f2937);
         font: 500 13px/1.4 Inter, Arial, system-ui, sans-serif;
+      }
+      @media (max-width: 760px) {
+        .lt-quick-quantity-control {
+          position: static;
+          z-index: auto;
+        }
       }
       .lt-quick-quantity-control input[type="number"] {
         width: 72px;

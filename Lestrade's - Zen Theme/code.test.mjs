@@ -647,9 +647,9 @@ test("keeps the Zen Theme install identity and synchronized release version", ()
   assert.match(scriptSource, /^\/\/ @namespace\s+https:\/\/lestrades\.com\/$/m);
   assert.match(scriptSource, /^\/\/ @updateURL\s+https:\/\/raw\.githubusercontent\.com\/ZennyFZ\/My-Userscripts\/main\/Lestrade%27s%20-%20Zen%20Theme\/code\.user\.js$/m);
   assert.match(scriptSource, /^\/\/ @downloadURL\s+https:\/\/raw\.githubusercontent\.com\/ZennyFZ\/My-Userscripts\/main\/Lestrade%27s%20-%20Zen%20Theme\/code\.user\.js$/m);
-  assert.match(scriptSource, /^\/\/ @version\s+1\.50\.1$/m);
-  assert.match(scriptSource, /existing\?\.dataset\.ltVersion === "1\.50\.1"/);
-  assert.match(scriptSource, /style\.dataset\.ltVersion = "1\.50\.1"/);
+  assert.match(scriptSource, /^\/\/ @version\s+1\.50\.2$/m);
+  assert.match(scriptSource, /existing\?\.dataset\.ltVersion === "1\.50\.2"/);
+  assert.match(scriptSource, /style\.dataset\.ltVersion = "1\.50\.2"/);
 });
 
 test("reveals offer keys sequentially with a delay between requests", async () => {
@@ -1041,6 +1041,11 @@ test("Quick Add quantity defaults to Unlimited and bounds typed amounts to 1 thr
   const quickStyles = document.head.children.find((element) => element.id === "lt-quick-actions-style");
   assert.match(quickStyles.textContent, /position:\s*sticky/);
   assert.match(quickStyles.textContent, /top:\s*72px/);
+  assert.match(
+    quickStyles.textContent,
+    /@media \(max-width: 760px\)\s*\{\s*\.lt-quick-quantity-control\s*\{[^}]*position:\s*static;[^}]*z-index:\s*auto;/,
+    "the quantity control must not overlay wishlist filters on mobile",
+  );
   assert.match(quickStyles.textContent, /color:\s*var\(--lt-rose-text,\s*#1f2937\)/);
 
   controller.unlimitedCheckbox.checked = false;
