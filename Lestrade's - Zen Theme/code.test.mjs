@@ -741,7 +741,23 @@ test("copies all four visible key formats from the offer screenshot", () => {
   );
 });
 
-test("adds only the plain offer owner URL to copied comments", () => {
+test("selects the other trader instead of the current offer participant", () => {
+  const api = assertAddonApi(loadAddonApi());
+  const participants = [
+    { href: "https://lestrades.com/@Zenny_FZ/" },
+    { href: "https://lestrades.com/@76561198828613892/" },
+  ];
+
+  const otherTrader = api.getOtherTraderProfileLink(
+    participants,
+    "https://lestrades.com/@Zenny_FZ/",
+    "https://lestrades.com",
+  );
+
+  assert.equal(otherTrader?.href, participants[1].href);
+});
+
+test("adds only the plain other trader URL to copied comments", () => {
   const api = assertAddonApi(loadAddonApi());
 
   assert.equal(
@@ -796,17 +812,90 @@ test("recreates a missing SteamTrades profile link from the Steam profile", () =
   );
   assert.match(
     scriptSource,
-    /ensureSteamTradesProfileLink\(definitions\[7\]\);/,
-    "the Profile links definition must receive the SteamTrades fallback",
+    /ensureSteamTradesProfileLink\(profileLinksDefinition\)/,
+    "the grouped Profile Links definition must receive the SteamTrades fallback",
   );
   assert.match(scriptSource, /Reputation:/, "the fallback must preserve the reputation label");
+});
+
+test("groups profile definition fields by label when a profile omits fields", () => {
+  const api = assertAddonApi(loadAddonApi());
+  const definition = (label, value, hrefs = []) => {
+    const list = new FixtureElement("dl");
+    const term = new FixtureElement("dt", { textContent: label });
+    const detail = new FixtureElement("dd", { textContent: value });
+    detail.querySelectorAllHandler = (selector) =>
+      selector === "a[href]"
+        ? hrefs.map((href) => new FixtureElement("a", { href }))
+        : [];
+    list.append(term, detail);
+    list.querySelectorAllHandler = (selector) =>
+      selector === ":scope > dt" ? [term] : [];
+    return list;
+  };
+  const definitions = [
+    definition("Status:", "Active"),
+    definition("Steam level:", "28"),
+    definition("Location:", "Mexico"),
+    definition("Likes:", "6 received, 9 given"),
+    definition("Local Time:", "Today"),
+    definition("SteamTrades", "", ["https://www.steamtrades.com/user/123"]),
+    definition("Steam Profile", "", ["https://steamcommunity.com/profiles/123"]),
+    definition("First Login:", "May 15th"),
+  ];
+
+  const groups = api.groupProfileDefinitionFields(definitions);
+  const labels = (fields) => Array.from(fields, (field) => field.label);
+
+  assert.deepEqual(labels(groups.primary), ["Status:"]);
+  assert.deepEqual(labels(groups.profileLinks), ["SteamTrades", "Steam Profile"]);
+  assert.deepEqual(labels(groups.accountDetails), [
+    "Steam level:",
+    "Location:",
+    "Likes:",
+  ]);
+  assert.deepEqual(labels(groups.timeAndActivity), ["Local Time:", "First Login:"]);
+});
+
+test("collects loose SteamRep and Barter.vg profile links", () => {
+  const api = assertAddonApi(loadAddonApi());
+  const details = new FixtureElement("div");
+  const offerDetails = new FixtureElement("dl");
+  const hardSkipsTerm = new FixtureElement("dt", {
+    textContent: "Hard skips:",
+  });
+  const hardSkipsValue = new FixtureElement("dd", {
+    textContent: "Blocked user list followed by SteamRep status: Clear",
+  });
+  const steamRep = new FixtureElement("div", {
+    textContent: "SteamRep status: Clear",
+  });
+  hardSkipsValue.append(steamRep);
+  offerDetails.append(hardSkipsTerm, hardSkipsValue);
+  const barter = new FixtureElement("div");
+  const barterLink = new FixtureElement("a", {
+    href: "https://bartervg.com/u/aeec/",
+  });
+  barter.querySelectorAllHandler = (selector) =>
+    selector === "a[href]" ? [barterLink] : [];
+  const hardSkips = new FixtureElement("div", {
+    textContent: "Hard skips",
+  });
+  details.append(offerDetails, barter, hardSkips);
+  details.querySelectorAllHandler = (selector) =>
+    selector === "*" ? [hardSkipsTerm, hardSkipsValue, steamRep] : [];
+
+  assert.deepEqual(
+    Array.from(api.getLooseProfileLinkNodes(details)),
+    [barter, steamRep],
+  );
 });
 
 test("keeps the Lest amount field visible in the Zen profile", () => {
   assert.match(
     scriptSource,
-    /markProfileFieldsHidden\s*\(\s*definitions\[0\]\s*,\s*\(label\)\s*=>\s*\/\^Username:\/i\.test\(label\)\s*,?\s*\);/,
-    "the Zen profile must not hide Lest ₪ amount",
+    /definitions\.forEach\(\(definition\)\s*=>\s*\{[\s\S]*?markProfileFieldsHidden\(definition,[\s\S]*?\^Username:/,
+    "the Zen profile must hide the Username summary field regardless of its position",
   );
 });
 

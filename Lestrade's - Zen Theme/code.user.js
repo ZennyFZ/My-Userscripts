@@ -5879,6 +5879,157 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
       .trim();
   }
 
+  function getProfileDefinitionFieldGroup(field) {
+    const label = field.label.toLowerCase().replace(/:\s*$/, "");
+    const profileHrefPattern =
+      /(?:steamcommunity\.com|steamtrades\.com|steamrep\.com|barter(?:\.vg|vg\.com))/i;
+    const links = [field.term, field.value, field.sourceDefinition]
+      .filter(Boolean)
+      .flatMap((node) => [...(node.querySelectorAll?.("a[href]") || [])]);
+    const hasProfileLink = links.some((link) =>
+      profileHrefPattern.test(link.href || link.getAttribute?.("href") || ""),
+    );
+
+    if (
+      hasProfileLink ||
+      /^(?:profile links?|steam profile|steamtrades(?: profile)?|steamrep(?: status)?|barter(?:\.vg)? profile)\b/i.test(
+        label,
+      )
+    ) {
+      return "profileLinks";
+    }
+    if (
+      /^(?:steam level|age|location|custom title|personal text|user is currently|membergroup|likes)\b/i.test(
+        label,
+      )
+    ) {
+      return "accountDetails";
+    }
+    if (
+      /^(?:local time|first login|last completed offer|last active|time spent playing|farmed for cards|last post)\b/i.test(
+        label,
+      )
+    ) {
+      return "timeAndActivity";
+    }
+    return "primary";
+  }
+
+  function groupProfileDefinitionFields(definitions) {
+    const groups = {
+      primary: [],
+      profileLinks: [],
+      accountDetails: [],
+      timeAndActivity: [],
+    };
+
+    for (const definition of definitions || []) {
+      const terms = [...(definition.querySelectorAll?.(":scope > dt") || [])];
+      if (!terms.length) {
+        const field = {
+          label: profileText(definition),
+          sourceDefinition: definition,
+        };
+        groups[getProfileDefinitionFieldGroup(field)].push(field);
+        continue;
+      }
+
+      for (const term of terms) {
+        const next = term.nextElementSibling;
+        const field = {
+          label: profileText(term),
+          term,
+          value: next?.tagName === "DD" ? next : null,
+        };
+        groups[getProfileDefinitionFieldGroup(field)].push(field);
+      }
+    }
+
+    return groups;
+  }
+
+  function getLooseProfileLinkNodes(detailed) {
+    const profileHrefPattern =
+      /(?:steamcommunity\.com|steamtrades\.com|steamrep\.com|barter(?:\.vg|vg\.com))/i;
+    const nodes = new Set(
+      [...(detailed?.children || [])].filter((node) => {
+        if (
+          node.tagName === "DL" ||
+          node.classList?.contains("lt-profile-record") ||
+          node.classList?.contains("lt-profile-columns") ||
+          node.classList?.contains("signature")
+        ) {
+          return false;
+        }
+        return [...(node.querySelectorAll?.("a[href]") || [])].some((link) =>
+          profileHrefPattern.test(link.href || link.getAttribute?.("href") || ""),
+        );
+      }),
+    );
+
+    for (const candidate of detailed?.querySelectorAll?.("*") || []) {
+      const candidateText = profileText(candidate);
+      if (
+        candidate.tagName === "DD" ||
+        candidate.tagName === "DT" ||
+        candidate.tagName === "DL" ||
+        !/^SteamRep\s+status\s*:/i.test(candidateText)
+      ) {
+        continue;
+      }
+
+      let entry = candidate;
+      while (entry.parentElement && entry.parentElement !== detailed) {
+        const parent = entry.parentElement;
+        if (
+          parent.tagName === "DD" ||
+          parent.tagName === "DT" ||
+          parent.tagName === "DL" ||
+          profileText(parent) !== candidateText
+        ) {
+          break;
+        }
+        entry = parent;
+      }
+
+      let ancestor = entry.parentElement;
+      let hasDedicatedSteamRepField = false;
+      while (ancestor && ancestor !== detailed) {
+        if (
+          ancestor.tagName === "DD" &&
+          ancestor.previousElementSibling?.tagName === "DT" &&
+          /^SteamRep\s+status\s*:/i.test(
+            profileText(ancestor.previousElementSibling),
+          )
+        ) {
+          hasDedicatedSteamRepField = true;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+
+      if (!hasDedicatedSteamRepField) nodes.add(entry);
+    }
+
+    return [...nodes];
+  }
+
+  function createProfileDefinitionList(fields) {
+    if (!fields.length) return null;
+    const definition = document.createElement("dl");
+    for (const field of fields) {
+      if (field.sourceDefinition) {
+        [...field.sourceDefinition.childNodes].forEach((node) =>
+          definition.append(node),
+        );
+        continue;
+      }
+      if (field.term) definition.append(field.term);
+      if (field.value) definition.append(field.value);
+    }
+    return definition;
+  }
+
   function createProfileMetric(label, value, detail) {
     const metric = document.createElement("div");
     metric.className = "lt-profile-metric";
@@ -6121,10 +6272,35 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
       });
 
     const definitions = [...detailed.querySelectorAll(":scope > dl")];
-    if (!definitions[7] && getSteamProfileIdentityFromProfile(detailed)) {
-      definitions[7] = document.createElement("dl");
+    const looseProfileLinkNodes = getLooseProfileLinkNodes(detailed);
+    definitions.forEach((definition) => {
+      markProfileFieldsHidden(definition, (label) =>
+        /^Username:/i.test(label),
+      );
+      markProfileFieldsHidden(definition, (label) =>
+        /^REMINDER/i.test(label),
+      );
+    });
+
+    const profileGroups = groupProfileDefinitionFields(definitions);
+    const primaryDefinition = createProfileDefinitionList(
+      profileGroups.primary,
+    );
+    let profileLinksDefinition = createProfileDefinitionList(
+      profileGroups.profileLinks,
+    );
+    if (
+      !profileLinksDefinition &&
+      getSteamProfileIdentityFromProfile(detailed)
+    ) {
+      profileLinksDefinition = document.createElement("dl");
     }
-    ensureSteamTradesProfileLink(definitions[7]);
+    const accountDetailsDefinition = createProfileDefinitionList(
+      profileGroups.accountDetails,
+    );
+    const timeAndActivityDefinition = createProfileDefinitionList(
+      profileGroups.timeAndActivity,
+    );
     const columns = document.createElement("div");
     columns.className = "lt-profile-columns";
 
@@ -6133,25 +6309,26 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     const primaryTitle = document.createElement("h3");
     primaryTitle.className = "lt-profile-column-title";
     primaryTitle.textContent = "Offers & Trades Details";
-    primary.append(primaryTitle, ...definitions.slice(0, 5));
+    primary.append(primaryTitle);
+    if (primaryDefinition) primary.append(primaryDefinition);
 
     const side = document.createElement("aside");
     side.className = "lt-profile-column lt-profile-ledger-side";
+    const profileLinksSection = createProfileSubsection("Profile Links", [
+      profileLinksDefinition,
+      ...looseProfileLinkNodes,
+    ]);
     side.append(
-      createProfileSubsection("Profile Links", [definitions[7]]),
-      createProfileSubsection("Account Details", [
-        definitions[5],
-        definitions[8],
-      ]),
-      createProfileSubsection("Time & Activity", [
-        definitions[9],
-        definitions[10],
-        definitions[6],
-        definitions[11],
-      ]),
+      profileLinksSection,
+      createProfileSubsection("Account Details", [accountDetailsDefinition]),
+      createProfileSubsection("Time & Activity", [timeAndActivityDefinition]),
     );
     columns.append(primary, side);
     detailed.append(columns);
+    definitions.forEach((definition) => definition.remove());
+    if (profileLinksDefinition) {
+      void ensureSteamTradesProfileLink(profileLinksDefinition);
+    }
 
     const signature = detailed.querySelector(":scope > .signature");
     if (signature) {
@@ -6159,12 +6336,6 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
       detailed.append(signature);
     }
 
-    markProfileFieldsHidden(definitions[0], (label) =>
-      /^Username:/i.test(label),
-    );
-    markProfileFieldsHidden(definitions[5], (label) =>
-      /^REMINDER/i.test(label),
-    );
     void loadProfileStatistics(recordGrid);
   }
 
@@ -7241,6 +7412,21 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     }
   }
 
+  function getOtherTraderProfileLink(participantLinks, currentProfileHref, origin) {
+    const currentProfilePath = getLestradesProfilePath(
+      currentProfileHref,
+      origin,
+    );
+    if (!currentProfilePath) return null;
+
+    return (
+      Array.from(participantLinks || []).find((link) => {
+        const participantPath = getLestradesProfilePath(link?.href, origin);
+        return participantPath && participantPath !== currentProfilePath;
+      }) || null
+    );
+  }
+
   function filterKeyCommentsFromOtherTrader(rows, currentProfileHref, origin) {
     const currentProfilePath = getLestradesProfilePath(currentProfileHref, origin);
     if (!currentProfilePath) return [];
@@ -7271,8 +7457,8 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     });
   }
 
-  function formatOfferCommentClipboardText(commentContent, ownerProfileHref) {
-    return [...commentContent.filter(Boolean), ownerProfileHref]
+  function formatOfferCommentClipboardText(commentContent, otherTraderProfileHref) {
+    return [...commentContent.filter(Boolean), otherTraderProfileHref]
       .filter(Boolean)
       .join("\n\n");
   }
@@ -7299,8 +7485,8 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
     const heading = main?.querySelector("h1, h2");
     const isProfileLink = (link) =>
       Boolean(getLestradesProfilePath(link?.href, location.origin));
-    const getOfferOwnerLink = () =>
-      Array.from(heading?.getElementsByTagName("a") || []).find(
+    const getOfferParticipantLinks = () =>
+      Array.from(heading?.getElementsByTagName("a") || []).filter(
         isProfileLink,
       );
     const getCommentRows = () =>
@@ -7408,9 +7594,13 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
         return;
       }
 
-      const ownerLink = getOfferOwnerLink();
-      if (!ownerLink) {
-        status.textContent = "Offer owner profile link not found.";
+      const otherTraderLink = getOtherTraderProfileLink(
+        getOfferParticipantLinks(),
+        currentProfileLink.href,
+        location.origin,
+      );
+      if (!otherTraderLink) {
+        status.textContent = "Other trader profile link not found.";
         return;
       }
 
@@ -7419,13 +7609,13 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
         .filter(Boolean);
       const clipboardText = formatOfferCommentClipboardText(
         commentContent,
-        ownerLink.href,
+        otherTraderLink.href,
       );
 
       try {
         await writeClipboard(clipboardText);
         status.textContent =
-          "Matching comments from the other trader and owner profile link copied.";
+          "Matching comments and the other trader profile link copied.";
       } catch {
         status.textContent = "Could not copy comments to the clipboard.";
       }
@@ -8437,6 +8627,9 @@ html.${ROOT_CLASS} body.lt-offers-page .lt-offers-context-empty {
   if (typeof module === "object" && module.exports) {
     module.exports = {
       enhanceRecentPosts,
+      getLooseProfileLinkNodes,
+      getOtherTraderProfileLink,
+      groupProfileDefinitionFields,
       getRecentTopicId,
       isPrintPage,
       filterKeyCommentsFromOtherTrader,
